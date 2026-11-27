@@ -151,15 +151,20 @@ function mapPackage(raw: unknown): SalonPackage | null {
           const serviceId =
             asString(row.serviceId) || asString(row.service_id)
           const serviceName =
-            asString(row.serviceName) ||
-            asString(row.service_name) ||
-            asString(row.name) ||
-            "Service"
-          if (!serviceId) return null
+            asString(row.serviceName).trim() ||
+            asString(row.service_name).trim() ||
+            asString(row.customName).trim() ||
+            asString(row.custom_name).trim() ||
+            asString(row.name).trim()
+          // Extra (package-only) services have no catalog id; keep them so customers
+          // still see what the package includes.
+          const isCustom = !serviceId || row.isCustom === true
+          if (!serviceId && !serviceName) return null
           return {
             serviceId,
-            serviceName,
+            serviceName: serviceName || "Service",
             quantity: Math.max(1, asNumber(row.quantity, 1)),
+            ...(isCustom ? { isCustom: true } : {}),
           }
         })
         .filter((item): item is NonNullable<typeof item> => item != null)

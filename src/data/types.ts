@@ -30,7 +30,11 @@ export type SalonPackage = {
   packagePrice: number
   comparePrice: number
   totalDurationMin: number
-  items: { serviceId: string; serviceName: string; quantity: number }[]
+  /**
+   * Included services. Extra (package-only) services from the CRM have an empty
+   * `serviceId` and `isCustom: true`: shown to customers, never sent as booking service ids.
+   */
+  items: { serviceId: string; serviceName: string; quantity: number; isCustom?: boolean }[]
   badge?: string | null
   isFeatured?: boolean
   showComparePrice?: boolean

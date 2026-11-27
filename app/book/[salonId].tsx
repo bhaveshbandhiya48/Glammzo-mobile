@@ -387,7 +387,7 @@ export default function BookingScreen() {
 
   const serviceIdsForAvailability = useMemo(() => {
     if (selectedPackage) {
-      return selectedPackage.items.map((item) => item.serviceId)
+      return selectedPackage.items.map((item) => item.serviceId).filter(Boolean)
     }
     return selectedServices.map((service) => service.id)
   }, [selectedPackage, selectedServices])
@@ -798,7 +798,7 @@ export default function BookingScreen() {
     setSubmitError(null)
     try {
       const bookingServiceIds = selectedPackage
-        ? selectedPackage.items.map((item) => item.serviceId)
+        ? selectedPackage.items.map((item) => item.serviceId).filter(Boolean)
         : selectedServices.map((service) => service.id)
       // Package cart never collects per-item option chips; send catalogue defaults so
       // the API does not reject with "choose a price option" (e.g. hair type).

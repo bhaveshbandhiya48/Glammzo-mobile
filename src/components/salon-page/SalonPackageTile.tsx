@@ -18,9 +18,19 @@ type Props = {
   onToggle: () => void
 }
 
+const PREVIEW_SERVICE_COUNT = 3
+
+/** Included services (first 3, then "+N more") · duration. Description only when a package has no services. */
 export function packageItemsLine(pkg: SalonPackage): string {
-  const items = pkg.items.map((item) => (item.quantity > 1 ? `${item.quantity}× ${item.serviceName}` : item.serviceName))
-  const parts = items.length > 0 ? items : pkg.shortDescription ? [pkg.shortDescription] : []
+  const names = pkg.items.map((item) => (item.quantity > 1 ? `${item.quantity}× ${item.serviceName}` : item.serviceName))
+  const parts: string[] = []
+  if (names.length > 0) {
+    const shown = names.slice(0, PREVIEW_SERVICE_COUNT)
+    const hidden = names.length - shown.length
+    parts.push(hidden > 0 ? `${shown.join(", ")} +${hidden} more` : shown.join(", "))
+  } else if (pkg.shortDescription) {
+    parts.push(pkg.shortDescription)
+  }
   if (pkg.totalDurationMin > 0) parts.push(formatDuration(pkg.totalDurationMin))
   return parts.join(" · ")
 }

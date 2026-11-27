@@ -8,7 +8,7 @@ import { salonProfileImageUrl } from "@/data/mocks/salons"
 import type { Salon, SalonService } from "@/data/types"
 import { hasOpeningHours, salonAudienceBadge } from "@/lib/home-salon-info"
 import { formatRupees } from "@/lib/service-pricing"
-import { matchesTile, tilesMatching } from "@/lib/service-tiles"
+import { tilesMatching } from "@/lib/service-tiles"
 import { fontFamily } from "@/theme/tokens"
 
 /** "9 pm" / "9:30 pm" from the last time in a free-text hours string ("10:00 AM - 9:00 PM"). */
@@ -45,17 +45,13 @@ function cheapest(services: SalonService[]): SalonService | null {
   return best
 }
 
-/** "Haircut from ₹299": the salon's top category and its lowest price; else its cheapest service. */
+/**
+ * "From ₹299": the salon's lowest service price. No service name, because a category
+ * match (e.g. "Haircut") could point at a cheaper service that is not a haircut.
+ */
 export function salonPriceLine(salon: Salon): string | null {
-  const top = tilesMatching(salon.services.flatMap((s) => [s.name, s.category]))[0]
-  if (top) {
-    const match = cheapest(
-      salon.services.filter((s) => matchesTile(s.name, top) || matchesTile(s.category, top)),
-    )
-    if (match) return `${top.label} from ${formatRupees(match.price)}`
-  }
   const any = cheapest(salon.services)
-  if (any) return `${any.name} from ${formatRupees(any.price)}`
+  if (any) return `From ${formatRupees(any.price)}`
   return salon.priceFrom > 0 ? `From ${formatRupees(salon.priceFrom)}` : null
 }
 

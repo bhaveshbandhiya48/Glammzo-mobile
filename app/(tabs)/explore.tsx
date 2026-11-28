@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Keyboard,
+  Linking,
   Platform,
   Pressable,
   RefreshControl,
@@ -116,6 +117,7 @@ import { artistMatchesGenderAudience, salonMatchesGenderAudience } from "@/lib/g
 import { useHomeAudience } from "@/lib/home-audience"
 import { registerPushTokenWithServer } from "@/lib/push"
 import { fetchHomeAppOffers, type AppOffer } from "@/lib/app-offers-api"
+import { fetchHomeShowcaseBanners, type ShowcaseBanner } from "@/lib/showcase-banners-api"
 import { colors, fontFamily, radii, spacing } from "@/theme/tokens"
 
 type FilterSectionId =
@@ -181,6 +183,7 @@ export default function ExploreScreen() {
   const [catalogError, setCatalogError] = useState<string | null>(null)
   const [launchSettled, setLaunchSettled] = useState(false)
   const [offerBanners, setOfferBanners] = useState<AppOffer[]>([])
+  const [showcaseBanners, setShowcaseBanners] = useState<ShowcaseBanner[]>([])
   const [openOffer, setOpenOffer] = useState<AppOffer | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [homeRefreshKey, setHomeRefreshKey] = useState(0)
@@ -344,18 +347,20 @@ export default function ExploreScreen() {
   }, [isOffline, loadCatalog])
 
   const loadOfferBanners = useCallback(async () => {
-    setOfferBanners(
-      await fetchHomeAppOffers({
-        city: savedLocation?.city,
-        area: savedLocation?.area,
-      }),
-    )
+    const place = { city: savedLocation?.city, area: savedLocation?.area }
+    // Both return [] on failure, so one can't hold back the other.
+    const [offers, showcase] = await Promise.all([fetchHomeAppOffers(place), fetchHomeShowcaseBanners(place)])
+    setOfferBanners(offers)
+    setShowcaseBanners(showcase)
   }, [savedLocation?.city, savedLocation?.area])
 
   useEffect(() => {
     let active = true
     void loadOfferBanners().catch(() => {
-      if (active) setOfferBanners([])
+      if (active) {
+        setOfferBanners([])
+        setShowcaseBanners([])
+      }
     })
     return () => {
       active = false
@@ -943,6 +948,15 @@ export default function ExploreScreen() {
                 if (offer.tapTarget === "salons") router.push("/salons" as Href)
                 else if (offer.tapTarget === "artists") router.push("/artists" as Href)
                 else setOpenOffer(offer)
+              }}
+              showcase={showcaseBanners}
+              onPressShowcase={(banner) => {
+                const tap = banner.tap
+                if (tap.type === "salons") router.push("/salons" as Href)
+                else if (tap.type === "artists") router.push("/artists" as Href)
+                else if (tap.type === "salon") router.push({ pathname: "/salon/[id]", params: { id: tap.id } })
+                else if (tap.type === "artist") router.push({ pathname: "/artist/[slug]", params: { slug: tap.slug } })
+                else if (tap.type === "link") void Linking.openURL(tap.url).catch(() => {})
               }}
             />
           ) : null}

@@ -12,6 +12,7 @@ import {
 
 import { Text } from "@/components/ui/Text"
 import type { AppOffer } from "@/lib/app-offers-api"
+import type { ShowcaseBanner } from "@/lib/showcase-banners-api"
 import { colors, fontFamily, spacing } from "@/theme/tokens"
 
 /** The banner image is 0.42 × its width tall (1200 × 504 in the CRM). */
@@ -20,13 +21,30 @@ const BANNER_RATIO = 0.42
 type Props = {
   offers: AppOffer[]
   onPressOffer: (offer: AppOffer) => void
+  /** Brand or promo images (not offers), shown before the offer banners. */
+  showcase?: ShowcaseBanner[]
+  onPressShowcase?: (banner: ShowcaseBanner) => void
 }
 
-/** Home banners for Glammzo offers, one per slide, with a small pager under them. */
-export function AppOfferBanners({ offers, onPressOffer }: Props) {
+type Slide =
+  | { kind: "showcase"; key: string; imageUrl: string; banner: ShowcaseBanner }
+  | { kind: "offer"; key: string; imageUrl: string; offer: AppOffer }
+
+/** Home banners: showcase images first, then Glammzo offers, one per slide, with a small pager. */
+export function AppOfferBanners({ offers, onPressOffer, showcase = [], onPressShowcase }: Props) {
   const { width: windowWidth } = useWindowDimensions()
   const [index, setIndex] = useState(0)
-  const banners = offers.filter((offer) => offer.bannerUrl)
+  const banners: Slide[] = [
+    ...showcase.map((banner) => ({
+      kind: "showcase" as const,
+      key: `showcase-${banner.id}`,
+      imageUrl: banner.imageUrl,
+      banner,
+    })),
+    ...offers
+      .filter((offer) => offer.bannerUrl)
+      .map((offer) => ({ kind: "offer" as const, key: `offer-${offer.id}`, imageUrl: offer.bannerUrl!, offer })),
+  ]
   if (banners.length === 0) return null
 
   const width = windowWidth - spacing.lg * 2
@@ -51,27 +69,37 @@ export function AppOfferBanners({ offers, onPressOffer }: Props) {
         contentContainerStyle={{ gap }}
         onMomentumScrollEnd={onMomentumEnd}
       >
-        {banners.map((offer) => (
-          <Pressable
-            key={offer.id}
-            onPress={() => onPressOffer(offer)}
-            accessibilityRole="button"
-            accessibilityLabel={`${offer.headline}. ${offer.title}`}
-            style={({ pressed }) => [styles.banner, { width, height }, pressed && styles.pressed]}
-          >
-            <Image
-              source={{ uri: offer.bannerUrl! }}
-              style={StyleSheet.absoluteFill}
-              contentFit="cover"
-              transition={200}
-            />
-            {offer.code && !offer.autoApply ? (
-              <View style={styles.codeTag}>
-                <Text style={styles.codeText}>{offer.code}</Text>
-              </View>
-            ) : null}
-          </Pressable>
-        ))}
+        {banners.map((slide) => {
+          const offer = slide.kind === "offer" ? slide.offer : null
+          const tappable = slide.kind === "offer" || slide.banner.tap.type !== "none"
+          return (
+            <Pressable
+              key={slide.key}
+              disabled={!tappable}
+              onPress={() => {
+                if (slide.kind === "offer") onPressOffer(slide.offer)
+                else onPressShowcase?.(slide.banner)
+              }}
+              accessibilityRole={tappable ? "button" : "image"}
+              accessibilityLabel={
+                slide.kind === "offer" ? `${slide.offer.headline}. ${slide.offer.title}` : slide.banner.title || "Glammzo"
+              }
+              style={({ pressed }) => [styles.banner, { width, height }, pressed && tappable && styles.pressed]}
+            >
+              <Image
+                source={{ uri: slide.imageUrl }}
+                style={StyleSheet.absoluteFill}
+                contentFit="cover"
+                transition={200}
+              />
+              {offer?.code && !offer.autoApply ? (
+                <View style={styles.codeTag}>
+                  <Text style={styles.codeText}>{offer.code}</Text>
+                </View>
+              ) : null}
+            </Pressable>
+          )
+        })}
       </ScrollView>
       {banners.length > 1 ? (
         <View
@@ -79,8 +107,8 @@ export function AppOfferBanners({ offers, onPressOffer }: Props) {
           accessibilityElementsHidden
           importantForAccessibility="no-hide-descendants"
         >
-          {banners.map((offer, position) => (
-            <View key={offer.id} style={[styles.dot, position === index && styles.dotActive]} />
+          {banners.map((slide, position) => (
+            <View key={slide.key} style={[styles.dot, position === index && styles.dotActive]} />
           ))}
         </View>
       ) : null}

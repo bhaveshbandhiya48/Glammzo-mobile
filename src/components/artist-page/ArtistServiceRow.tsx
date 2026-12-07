@@ -1,5 +1,7 @@
 import { Pressable, StyleSheet, View } from "react-native"
 
+import { PopularTag } from "@/components/salon-page/PopularTag"
+import { highlightMatch } from "@/components/salon-page/ServiceSearch"
 import { AddPill } from "@/components/salon-page/SalonServiceRow"
 import { sp, ui } from "@/components/salon-page/theme"
 import { Text } from "@/components/ui/Text"
@@ -43,10 +45,24 @@ type Props = {
   /** Booking step: the picked price option / finger count, shown as a chooser under the row. */
   choice?: ArtistServiceChoice
   onChoiceChange?: (patch: Partial<ArtistServiceChoice>) => void
+  /** Services search text: matches in the name are highlighted. */
+  highlight?: string
+  /** Place in the Popular row (0 = most booked); shows a small tag. */
+  popularRank?: number
 }
 
 /** Salon-style service row: name, where, duration, price and the same Add + / ✓ Added pill. */
-export function ArtistServiceRow({ service, selected, isLast = false, onOpenDetail, onToggle, choice, onChoiceChange }: Props) {
+export function ArtistServiceRow({
+  service,
+  selected,
+  isLast = false,
+  onOpenDetail,
+  onToggle,
+  choice,
+  onChoiceChange,
+  highlight,
+  popularRank,
+}: Props) {
   const { studioPrice, homePrice, offerPrice } = artistServicePrices(service)
   const description = service.description?.trim()
   const hasChoices = artistServiceHasChoices(service)
@@ -64,8 +80,9 @@ export function ArtistServiceRow({ service, selected, isLast = false, onOpenDeta
       >
         <View style={styles.nameRow}>
           <Text style={styles.name} numberOfLines={2}>
-            {service.name}
+            {highlightMatch(service.name, highlight)}
           </Text>
+          {popularRank != null ? <PopularTag rank={popularRank} /> : null}
           {offerPrice != null && service.offerDealLabel ? (
             <View style={ui.offerBadge}>
               <Text style={ui.offerBadgeText}>{service.offerDealLabel}</Text>

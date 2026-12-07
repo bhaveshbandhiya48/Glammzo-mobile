@@ -20,6 +20,8 @@ import {
 } from "@/lib/service-pricing"
 import { fontFamily } from "@/theme/tokens"
 
+import { PopularTag } from "./PopularTag"
+import { highlightMatch } from "./ServiceSearch"
 import { sp, ui } from "./theme"
 
 export function usesQuantity(service: Pick<SalonService, "pricingUnit">) {
@@ -104,6 +106,10 @@ type Props = {
   onToggle: () => void
   onQuantityChange: (quantity: number) => void
   onPriceOptionChange: (optionId: string) => void
+  /** Services search text: matches in the name are highlighted. */
+  highlight?: string
+  /** Place in the Popular row (0 = most booked); shows a small tag. */
+  popularRank?: number
 }
 
 export function SalonServiceRow({
@@ -117,6 +123,8 @@ export function SalonServiceRow({
   onToggle,
   onQuantityChange,
   onPriceOptionChange,
+  highlight,
+  popularRank,
 }: Props) {
   const hasOptions = serviceHasPriceOptions(service)
   const activeOptionId = selectedOptionId || defaultPriceOptionId(service) || ""
@@ -145,8 +153,9 @@ export function SalonServiceRow({
           <View style={styles.copy}>
             <View style={styles.nameRow}>
               <Text style={styles.name} numberOfLines={2}>
-                {service.name}
+                {highlightMatch(service.name, highlight)}
               </Text>
+              {popularRank != null ? <PopularTag rank={popularRank} /> : null}
               {offerLabel ? (
                 <View style={ui.offerBadge}>
                   <Text style={ui.offerBadgeText}>{offerLabel}</Text>

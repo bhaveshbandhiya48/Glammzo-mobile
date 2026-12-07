@@ -20,7 +20,10 @@ import { ArtistBookBar, BOOK_BAR_GAP, BOOK_BAR_HEIGHT } from "@/components/artis
 import { ArtistIntro, type QuickFact } from "@/components/artist-page/ArtistIntro"
 import { ArtistPortfolioGrid } from "@/components/artist-page/ArtistPortfolioGrid"
 import { ArtistReviewCard } from "@/components/artist-page/ArtistReviewCard"
-import { ArtistServiceRow } from "@/components/artist-page/ArtistServiceRow"
+import { ArtistServiceRow, artistServiceLocationLabel } from "@/components/artist-page/ArtistServiceRow"
+import { POPULAR_CATEGORY, PopularServicesRow, pickPopular } from "@/components/salon-page/PopularServicesRow"
+import { artistPriceLabel } from "@/lib/artist-service-pricing"
+import { formatDuration } from "@/lib/booking-display"
 import { ArtistServiceSheet } from "@/components/artist-page/ArtistServiceSheet"
 import { ArtistTabBar, TAB_BAR_HEIGHT, type ArtistTabKey } from "@/components/artist-page/ArtistTabs"
 import { ArtistTopBar } from "@/components/artist-page/ArtistTopBar"
@@ -30,6 +33,14 @@ import { SalonAboutCard, type AboutRow } from "@/components/salon-page/SalonAbou
 import { SalonHero } from "@/components/salon-page/SalonHero"
 import { ReviewSummary } from "@/components/salon-page/SalonReviews"
 import { CHIP_ROW_HEIGHT, SalonCategoryChips } from "@/components/salon-page/SalonTabs"
+import {
+  SEARCH_ROW_HEIGHT,
+  SERVICE_SEARCH_MIN,
+  ServiceSearchCount,
+  ServiceSearchEmpty,
+  ServiceSearchField,
+  matchesServiceQuery,
+} from "@/components/salon-page/ServiceSearch"
 import { pastels, sp, ui } from "@/components/salon-page/theme"
 import { BottomSheet } from "@/components/ui/BottomSheet"
 import { Button } from "@/components/ui/Button"
@@ -91,11 +102,13 @@ export default function ArtistDetailScreen() {
   const [lightboxIndex, setLightboxIndex] = useState(0)
   const [detailService, setDetailService] = useState<PublicArtistService | null>(null)
   const [reviewsOpen, setReviewsOpen] = useState(false)
+  const [serviceQuery, setServiceQuery] = useState("")
 
   // Scroll-driven UI, same as the salon page.
   const [headerSolid, setHeaderSolid] = useState(false)
   const [showStickyTabs, setShowStickyTabs] = useState(false)
   const [showStickyChips, setShowStickyChips] = useState(false)
+  const [showStickySearch, setShowStickySearch] = useState(false)
   const [activeTab, setActiveTab] = useState<ArtistTabKey>("services")
   const [activeCategory, setActiveCategory] = useState("")
   const [headerHeight, setHeaderHeight] = useState(insets.top + 60)
@@ -106,6 +119,7 @@ export default function ArtistDetailScreen() {
   const sectionY = useRef<Partial<Record<ArtistTabKey, number>>>({})
   const servicesBottom = useRef(0)
   const chipsLocalY = useRef<number | null>(null)
+  const searchLocalY = useRef<number | null>(null)
   const listLocalY = useRef(0)
   const categoryLocalY = useRef<Record<string, number>>({})
   const didFocusPortfolio = useRef(false)
@@ -156,18 +170,38 @@ export default function ArtistDetailScreen() {
     return photo ? [photo] : []
   }, [artist?.profilePhotoUrl, portfolioImages])
 
+  // Services search: only on menus big enough to need it.
+  const showSearch = (artist?.services.length ?? 0) >= SERVICE_SEARCH_MIN
+  const searchText = showSearch ? serviceQuery.trim() : ""
+
   /** Services grouped by category, keeping the artist's own order. */
   const serviceGroups = useMemo(() => {
     const groups = new Map<string, PublicArtistService[]>()
     for (const service of artist?.services ?? []) {
+      if (searchText && !matchesServiceQuery(searchText, service.name, service.description, service.category)) continue
       const category = service.category?.trim() || "Services"
       const existing = groups.get(category)
       if (existing) existing.push(service)
       else groups.set(category, [service])
     }
     return Array.from(groups.entries()).map(([category, items]) => ({ category, items }))
-  }, [artist])
-  const categories = useMemo(() => serviceGroups.map((group) => group.category), [serviceGroups])
+  }, [artist, searchText])
+  const searchResultCount = serviceGroups.reduce((sum, group) => sum + group.items.length, 0)
+
+  // "Popular with clients": most-booked services (last 90 days) on menus of 6+ services.
+  const popularServices = useMemo(
+    () => (showSearch && artist ? pickPopular(artist.services, 3) : []),
+    [artist, showSearch],
+  )
+  const popularRank = useMemo(
+    () => new Map(popularServices.map((service, index) => [service.id, index])),
+    [popularServices],
+  )
+  const showPopular = popularServices.length > 0 && !searchText
+  const categories = useMemo(
+    () => [...(showPopular ? [POPULAR_CATEGORY] : []), ...serviceGroups.map((group) => group.category)],
+    [serviceGroups, showPopular],
+  )
 
   const hasAbout = Boolean(
     artist &&
@@ -320,7 +354,8 @@ export default function ArtistDetailScreen() {
     setActiveCategory(category)
     setActiveTab("services")
     const y = categoryY(category)
-    if (y != null) scrollToY(y - headerHeight - TAB_BAR_HEIGHT - CHIP_ROW_HEIGHT - 4)
+    const searchRow = showSearch ? SEARCH_ROW_HEIGHT : 0
+    if (y != null) scrollToY(y - headerHeight - TAB_BAR_HEIGHT - searchRow - CHIP_ROW_HEIGHT - 4)
   }
 
   function updateScrollUi(y: number, viewportHeight: number, contentHeight: number) {
@@ -330,19 +365,33 @@ export default function ArtistDetailScreen() {
     const stickTabs = y + headerHeight >= tabBarY.current && tabBarY.current > 0
     if (stickTabs !== showStickyTabs) setShowStickyTabs(stickTabs)
 
-    const chipsTop = chipsY()
     const pinnedTop = y + headerHeight + TAB_BAR_HEIGHT
+    const services = sectionY.current.services
+    const searchTop =
+      searchLocalY.current != null && typeof services === "number" ? services + searchLocalY.current : null
+    // The search pins first (it sits above the chips), then the chips pin under it.
+    const stickSearch =
+      stickTabs &&
+      showSearch &&
+      searchTop != null &&
+      pinnedTop >= searchTop &&
+      pinnedTop + SEARCH_ROW_HEIGHT < servicesBottom.current
+    if (stickSearch !== showStickySearch) setShowStickySearch(stickSearch)
+
+    const chipsTop = chipsY()
+    const pinnedChipsTop = pinnedTop + (stickSearch ? SEARCH_ROW_HEIGHT : 0)
     const stickChips =
       stickTabs &&
+      !searchText &&
       chipsTop != null &&
       categories.length > 1 &&
-      pinnedTop >= chipsTop &&
-      pinnedTop + CHIP_ROW_HEIGHT < servicesBottom.current
+      pinnedChipsTop >= chipsTop &&
+      pinnedChipsTop + CHIP_ROW_HEIGHT < servicesBottom.current
     if (stickChips !== showStickyChips) setShowStickyChips(stickChips)
 
     if (Date.now() < spyLockUntil.current) return
 
-    const probe = pinnedTop + (stickChips ? CHIP_ROW_HEIGHT : 0) + 12
+    const probe = pinnedChipsTop + (stickChips ? CHIP_ROW_HEIGHT : 0) + 12
     let nextTab: ArtistTabKey = tabs[0] ?? "services"
     for (const tab of tabs) {
       const top = tab === "services" ? tabBarY.current : sectionY.current[tab]
@@ -401,6 +450,8 @@ export default function ArtistDetailScreen() {
   const prices = artist.services.map((service) => service.price).filter((price) => price > 0)
   const startingPrice = prices.length > 0 ? Math.min(...prices) : null
   const studio = artist.services.length === 0 || artist.services.some((service) => service.locationMode !== "client_home")
+  const searchFirstName = (artist.displayName.trim().split(/\s+/)[0] ?? "").replace(/['’]s$/i, "")
+  const searchPlaceholder = searchFirstName ? `Search ${searchFirstName}’s services` : "Search services"
   const specialities = artist.categories.slice(0, 4).map((id) => artistCategoryLabel(id))
   const travelRadius = artist.offersHomeVisits && artist.serviceRadiusKm > 0 ? artist.serviceRadiusKm : null
 
@@ -485,6 +536,11 @@ export default function ArtistDetailScreen() {
       {showStickyTabs ? (
         <View style={[styles.sticky, { top: headerHeight }]}>
           <ArtistTabBar tabs={tabs} active={activeTab} onSelect={scrollToTab} />
+          {showStickySearch ? (
+            <View style={!showStickyChips && styles.stickyChips}>
+              <ServiceSearchField value={serviceQuery} onChange={setServiceQuery} placeholder={searchPlaceholder} />
+            </View>
+          ) : null}
           {showStickyChips ? (
             <View style={styles.stickyChips}>
               <SalonCategoryChips categories={categories} active={activeCategory} onSelect={scrollToCategory} />
@@ -498,6 +554,8 @@ export default function ArtistDetailScreen() {
         style={styles.root}
         contentContainerStyle={{ paddingBottom: bottomPad }}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         onScroll={onPageScroll}
         scrollEventThrottle={16}
       >
@@ -551,7 +609,20 @@ export default function ArtistDetailScreen() {
             servicesBottom.current = event.nativeEvent.layout.y + event.nativeEvent.layout.height
           }}
         >
-          {categories.length > 1 ? (
+          {showSearch ? (
+            <View
+              onLayout={(event) => {
+                searchLocalY.current = event.nativeEvent.layout.y
+              }}
+            >
+              <ServiceSearchField value={serviceQuery} onChange={setServiceQuery} placeholder={searchPlaceholder} />
+              {searchText ? (
+                <ServiceSearchCount count={searchResultCount} query={searchText} onClear={() => setServiceQuery("")} />
+              ) : null}
+            </View>
+          ) : null}
+
+          {categories.length > 1 && !searchText ? (
             <View
               onLayout={(event) => {
                 chipsLocalY.current = event.nativeEvent.layout.y
@@ -567,8 +638,36 @@ export default function ArtistDetailScreen() {
               listLocalY.current = event.nativeEvent.layout.y
             }}
           >
-            {serviceGroups.length === 0 ? (
+            {serviceGroups.length === 0 && searchText ? (
+              <ServiceSearchEmpty query={searchText} onClear={() => setServiceQuery("")} />
+            ) : serviceGroups.length === 0 ? (
               <Text style={styles.emptyText}>No services are open for online booking yet.</Text>
+            ) : null}
+            {showPopular ? (
+              <View
+                onLayout={(event) => {
+                  categoryLocalY.current[POPULAR_CATEGORY] = event.nativeEvent.layout.y
+                }}
+              >
+                <PopularServicesRow
+                  title="Popular with clients"
+                  subtitle="Most booked"
+                  items={popularServices.map((service) => ({
+                    id: service.id,
+                    name: service.name,
+                    meta: [
+                      service.durationMinutes > 0 ? formatDuration(service.durationMinutes) : "",
+                      artistServiceLocationLabel(service.locationMode),
+                    ]
+                      .filter(Boolean)
+                      .join(" · "),
+                    priceLabel: artistPriceLabel(service),
+                    selected: selectedServiceIds.includes(service.id),
+                    onOpen: () => setDetailService(service),
+                    onToggle: () => toggleService(service),
+                  }))}
+                />
+              </View>
             ) : null}
             {serviceGroups.map((group) => (
               <View
@@ -593,6 +692,8 @@ export default function ArtistDetailScreen() {
                       isLast={index === group.items.length - 1}
                       onOpenDetail={() => setDetailService(service)}
                       onToggle={() => toggleService(service)}
+                      highlight={searchText}
+                      popularRank={popularRank.get(service.id)}
                     />
                   ))}
                 </View>

@@ -109,6 +109,8 @@ export type PublicArtistService = {
   offerPrice?: number | null
   offerDealLabel?: string | null
   offerTitle?: string | null
+  /** Completed bookings in the last 90 days, for the "Popular with clients" row. */
+  completedBookingCount?: number
 }
 
 export type PublicArtistOffer = {

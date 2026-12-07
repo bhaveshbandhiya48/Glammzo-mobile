@@ -33,6 +33,15 @@ import { SalonPackageTile } from "@/components/salon-page/SalonPackageTile"
 import { SalonPhotosGrid } from "@/components/salon-page/SalonPhotosGrid"
 import { ReviewSummary, SalonReviewCard } from "@/components/salon-page/SalonReviews"
 import { SalonServiceRow } from "@/components/salon-page/SalonServiceRow"
+import { POPULAR_CATEGORY, PopularServicesRow, pickPopular } from "@/components/salon-page/PopularServicesRow"
+import {
+  SEARCH_ROW_HEIGHT,
+  SERVICE_SEARCH_MIN,
+  ServiceSearchCount,
+  ServiceSearchEmpty,
+  ServiceSearchField,
+  matchesServiceQuery,
+} from "@/components/salon-page/ServiceSearch"
 import {
   CHIP_ROW_HEIGHT,
   SalonCategoryChips,
@@ -61,7 +70,14 @@ import { hasOpeningHours, salonAudienceBadge } from "@/lib/home-salon-info"
 import { LEGAL } from "@/lib/legal"
 import { bestOfferForService, formatOfferDiscountBadge } from "@/lib/offer-badges"
 import { quantityForService } from "@/lib/pricing-unit"
-import { cartServicesSubtotal, defaultPriceOptionId, formatRupees, serviceHasPriceOptions } from "@/lib/service-pricing"
+import {
+  cartServicesSubtotal,
+  defaultPriceOptionId,
+  formatRupees,
+  formatServicePriceLabel,
+  serviceHasPriceOptions,
+} from "@/lib/service-pricing"
+import { formatDuration } from "@/lib/booking-display"
 import type { HomeAudience } from "@/lib/service-tiles"
 import { getSavedLocation } from "@/lib/user"
 import { salonWhatsAppUrl } from "@/lib/whatsapp"
@@ -89,11 +105,13 @@ export default function SalonDetailScreen() {
   const [galleryIndex, setGalleryIndex] = useState(0)
   const [reviewsOpen, setReviewsOpen] = useState(false)
   const [glammzoOffers, setGlammzoOffers] = useState<AppOffer[]>([])
+  const [serviceQuery, setServiceQuery] = useState("")
 
   // Scroll-driven UI.
   const [headerSolid, setHeaderSolid] = useState(false)
   const [showStickyTabs, setShowStickyTabs] = useState(false)
   const [showStickyChips, setShowStickyChips] = useState(false)
+  const [showStickySearch, setShowStickySearch] = useState(false)
   const [activeTab, setActiveTab] = useState<SalonTabKey>("services")
   const [activeCategory, setActiveCategory] = useState("")
   const [headerHeight, setHeaderHeight] = useState(insets.top + 60)
@@ -106,6 +124,7 @@ export default function SalonDetailScreen() {
   const sectionY = useRef<Partial<Record<SalonTabKey, number>>>({})
   const servicesBottom = useRef(0)
   const chipsLocalY = useRef<number | null>(null)
+  const searchLocalY = useRef<number | null>(null)
   const listLocalY = useRef(0)
   const categoryLocalY = useRef<Record<string, number>>({})
 
@@ -141,17 +160,50 @@ export default function SalonDetailScreen() {
   const isUnisex = isUnisexSalonBusiness(salon?.businessType)
   const salonCart = salon ? cart.getCart(salon.id) : undefined
 
-  const catalogServices = useMemo(() => {
+  // Services search: only on menus big enough to need it.
+  const showSearch = salon ? salon.services.length + salon.packages.length >= SERVICE_SEARCH_MIN : false
+  const searchText = showSearch ? serviceQuery.trim() : ""
+
+  const audienceServices = useMemo(() => {
     if (!salon) return []
-    if (!isUnisex) return salon.services
-    return filterServicesByGenderAudience(salon.services, genderAudience)
+    return isUnisex ? filterServicesByGenderAudience(salon.services, genderAudience) : salon.services
   }, [genderAudience, isUnisex, salon])
+
+  // "Popular here": most-booked services (last 90 days) on menus of 6+ services.
+  const popularServices = useMemo(
+    () => (audienceServices.length >= SERVICE_SEARCH_MIN ? pickPopular(audienceServices) : []),
+    [audienceServices],
+  )
+  const popularRank = useMemo(
+    () => new Map(popularServices.map((service, index) => [service.id, index])),
+    [popularServices],
+  )
+
+  const catalogServices = useMemo(() => {
+    if (!searchText) return audienceServices
+    return audienceServices.filter((service) =>
+      matchesServiceQuery(searchText, service.name, service.description, service.category, ...service.includes),
+    )
+  }, [audienceServices, searchText])
+  const showPopular = popularServices.length > 0 && !searchText
 
   const catalogPackages = useMemo(() => {
     if (!salon) return []
-    if (!isUnisex) return salon.packages
-    return filterPackagesByGenderAudience(salon.packages, salon.services, genderAudience)
-  }, [genderAudience, isUnisex, salon])
+    const audiencePackages = isUnisex
+      ? filterPackagesByGenderAudience(salon.packages, salon.services, genderAudience)
+      : salon.packages
+    if (!searchText) return audiencePackages
+    return audiencePackages.filter((pkg) =>
+      matchesServiceQuery(
+        searchText,
+        pkg.name,
+        pkg.shortDescription,
+        PACKAGES_CATEGORY,
+        ...pkg.items.map((item) => item.serviceName),
+      ),
+    )
+  }, [genderAudience, isUnisex, salon, searchText])
+  const searchResultCount = catalogServices.length + catalogPackages.length
 
   const selectedPackage = useMemo(() => {
     if (!salon || !salonCart?.packageId) return undefined
@@ -215,9 +267,12 @@ export default function SalonDetailScreen() {
 
   const catalogCategories = useMemo(() => {
     const categories = serviceGroups.map((group) => group.category)
-    if (catalogPackages.length > 0) return [PACKAGES_CATEGORY, ...categories]
-    return categories
-  }, [catalogPackages.length, serviceGroups])
+    return [
+      ...(showPopular ? [POPULAR_CATEGORY] : []),
+      ...(catalogPackages.length > 0 ? [PACKAGES_CATEGORY] : []),
+      ...categories,
+    ]
+  }, [catalogPackages.length, serviceGroups, showPopular])
 
   const serviceOfferLabels = useMemo(() => {
     const labels = new Map<string, string>()
@@ -305,7 +360,8 @@ export default function SalonDetailScreen() {
     setActiveTab("services")
     const y = categoryY(category)
     // Land with the category's heading band just under the pinned chips.
-    if (y != null) scrollToY(y + CATEGORY_TOP_GAP - headerHeight - TAB_BAR_HEIGHT - CHIP_ROW_HEIGHT - 4)
+    const searchRow = showSearch ? SEARCH_ROW_HEIGHT : 0
+    if (y != null) scrollToY(y + CATEGORY_TOP_GAP - headerHeight - TAB_BAR_HEIGHT - searchRow - CHIP_ROW_HEIGHT - 4)
   }
 
   function updateScrollUi(y: number, viewportHeight: number, contentHeight: number) {
@@ -315,20 +371,34 @@ export default function SalonDetailScreen() {
     const stickTabs = y + headerHeight >= tabBarY.current && tabBarY.current > 0
     if (stickTabs !== showStickyTabs) setShowStickyTabs(stickTabs)
 
-    const chipsTop = chipsY()
     const pinnedTop = y + headerHeight + TAB_BAR_HEIGHT
+    const services = sectionY.current.services
+    const searchTop =
+      searchLocalY.current != null && typeof services === "number" ? services + searchLocalY.current : null
+    // The search pins first (it sits above the chips), then the chips pin under it.
+    const stickSearch =
+      stickTabs &&
+      showSearch &&
+      searchTop != null &&
+      pinnedTop >= searchTop &&
+      pinnedTop + SEARCH_ROW_HEIGHT < servicesBottom.current
+    if (stickSearch !== showStickySearch) setShowStickySearch(stickSearch)
+
+    const chipsTop = chipsY()
+    const pinnedChipsTop = pinnedTop + (stickSearch ? SEARCH_ROW_HEIGHT : 0)
     const stickChips =
       stickTabs &&
+      !searchText &&
       chipsTop != null &&
       catalogCategories.length > 1 &&
-      pinnedTop >= chipsTop &&
-      pinnedTop + CHIP_ROW_HEIGHT < servicesBottom.current
+      pinnedChipsTop >= chipsTop &&
+      pinnedChipsTop + CHIP_ROW_HEIGHT < servicesBottom.current
     if (stickChips !== showStickyChips) setShowStickyChips(stickChips)
 
     if (Date.now() < spyLockUntil.current) return
 
     // The line just under the pinned bars decides what is "current".
-    const probe = pinnedTop + (stickChips ? CHIP_ROW_HEIGHT : 0) + 12
+    const probe = pinnedChipsTop + (stickChips ? CHIP_ROW_HEIGHT : 0) + 12
     let nextTab: SalonTabKey = tabs[0] ?? "services"
     for (const tab of tabs) {
       const top = tab === "services" ? tabBarY.current : sectionY.current[tab]
@@ -495,6 +565,15 @@ export default function SalonDetailScreen() {
       {showStickyTabs ? (
         <View style={[styles.sticky, { top: headerHeight }]}>
           <SalonTabBar tabs={tabs} active={activeTab} onSelect={scrollToTab} />
+          {showStickySearch ? (
+            <View style={!showStickyChips && styles.stickyChips}>
+              <ServiceSearchField
+                value={serviceQuery}
+                onChange={setServiceQuery}
+                placeholder={`Search services at ${salon.name}`}
+              />
+            </View>
+          ) : null}
           {showStickyChips ? (
             <View style={styles.stickyChips}>
               <SalonCategoryChips categories={catalogCategories} active={activeCategory} onSelect={scrollToCategory} />
@@ -509,6 +588,7 @@ export default function SalonDetailScreen() {
         contentContainerStyle={{ paddingBottom: bottomPad }}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
         onScroll={onPageScroll}
         scrollEventThrottle={16}
       >
@@ -561,13 +641,30 @@ export default function SalonDetailScreen() {
             servicesBottom.current = event.nativeEvent.layout.y + event.nativeEvent.layout.height
           }}
         >
+          {showSearch ? (
+            <View
+              onLayout={(event) => {
+                searchLocalY.current = event.nativeEvent.layout.y
+              }}
+            >
+              <ServiceSearchField
+                value={serviceQuery}
+                onChange={setServiceQuery}
+                placeholder={`Search services at ${salon.name}`}
+              />
+              {searchText ? (
+                <ServiceSearchCount count={searchResultCount} query={searchText} onClear={() => setServiceQuery("")} />
+              ) : null}
+            </View>
+          ) : null}
+
           {isUnisex ? (
             <View style={styles.audienceRow}>
               <AudienceSwitch value={genderAudience} onChange={setPickedAudience} />
             </View>
           ) : null}
 
-          {catalogCategories.length > 1 ? (
+          {catalogCategories.length > 1 && !searchText ? (
             <View
               onLayout={(event) => {
                 chipsLocalY.current = event.nativeEvent.layout.y
@@ -583,8 +680,32 @@ export default function SalonDetailScreen() {
               listLocalY.current = event.nativeEvent.layout.y
             }}
           >
-            {catalogCategories.length === 0 ? (
+            {catalogCategories.length === 0 && searchText ? (
+              <ServiceSearchEmpty query={searchText} onClear={() => setServiceQuery("")} />
+            ) : catalogCategories.length === 0 ? (
               <Text style={styles.emptyText}>Services coming soon</Text>
+            ) : null}
+
+            {showPopular ? (
+              <View
+                onLayout={(event) => {
+                  categoryLocalY.current[POPULAR_CATEGORY] = event.nativeEvent.layout.y
+                }}
+              >
+                <PopularServicesRow
+                  title="Popular here"
+                  subtitle="Most booked · last 90 days"
+                  items={popularServices.map((service) => ({
+                    id: service.id,
+                    name: service.name,
+                    meta: service.durationMin > 0 ? formatDuration(service.durationMin) : "",
+                    priceLabel: formatServicePriceLabel(service),
+                    selected: cart.isServiceSelected(salon.id, service.id),
+                    onOpen: () => setDetailService(service),
+                    onToggle: () => handleToggleService(service),
+                  }))}
+                />
+              </View>
             ) : null}
 
             {catalogPackages.length > 0 ? (
@@ -632,6 +753,8 @@ export default function SalonDetailScreen() {
                     onToggle={() => handleToggleService(service)}
                     onQuantityChange={(quantity) => handleServiceQuantity(service, quantity)}
                     onPriceOptionChange={(optionId) => handleServicePriceOption(service, optionId)}
+                    highlight={searchText}
+                    popularRank={popularRank.get(service.id)}
                   />
                 ))}
               </View>

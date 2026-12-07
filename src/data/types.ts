@@ -20,6 +20,8 @@ export type SalonService = {
   genderAudience?: "men" | "women" | null
   /** Named prices (Regular / Rica). Empty/undefined = single flat price. */
   priceOptions?: ServicePriceOption[]
+  /** Completed Glammzo bookings in the last 90 days, for the "Popular here" row. */
+  completedBookingCount?: number
 }
 
 export type SalonPackage = {

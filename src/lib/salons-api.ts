@@ -134,6 +134,7 @@ function mapService(raw: unknown): SalonService | null {
     ...(pricingUnit ? { pricingUnit } : {}),
     ...(genderAudience ? { genderAudience } : {}),
     ...(priceOptions.length >= 2 ? { priceOptions } : {}),
+    ...(asNumber(s.completedBookingCount) > 0 ? { completedBookingCount: asNumber(s.completedBookingCount) } : {}),
   }
 }
 

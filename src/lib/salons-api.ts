@@ -519,7 +519,8 @@ let salonsInFlight: Promise<FetchSalonsResult> | null = null
 
 async function fetchSalonsFromNetwork(): Promise<FetchSalonsResult> {
   try {
-    const payload = await apiFetch<unknown>("/api/salons", { auth: false })
+    // Sends the sign-in token when there is one: demo salons show only to set numbers.
+    const payload = await apiFetch<unknown>("/api/salons")
     if (!Array.isArray(payload)) {
       throw new Error("Unexpected /api/salons payload")
     }

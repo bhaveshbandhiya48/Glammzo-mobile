@@ -110,7 +110,9 @@ function RootNavigator() {
           name="pay/advance/[token]"
           options={{ headerShown: false, presentation: "transparentModal", animation: "none" }}
         />
-        <Stack.Screen name="review" options={{ title: "Leave a review", presentation: "modal" }} />
+        {/* Full-screen push, not an iOS sheet: inside a sheet the keyboard-avoiding
+            math is off by the sheet's top offset, so the Submit bar stayed under the keyboard. */}
+        <Stack.Screen name="review" options={{ title: "Leave a review", headerShown: false }} />
         <Stack.Screen
           name="bookings/[id]/reschedule"
           options={{ title: "Reschedule" }}

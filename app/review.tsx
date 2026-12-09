@@ -183,7 +183,9 @@ export default function ReviewScreen() {
   return (
     <View style={bookingStyles.page}>
       <Stack.Screen options={{ headerShown: false }} />
-      <KeyboardAvoidingView style={bookingStyles.page} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      {/* Android is edge-to-edge (Expo 58), so the window no longer resizes for the
+          keyboard: shrink the view ourselves or the Submit bar sits under it. */}
+      <KeyboardAvoidingView style={bookingStyles.page} behavior={Platform.OS === "ios" ? "padding" : "height"}>
         <BookingHeader title="Leave a review" subtitle={title} onBack={goBack} />
         <ScrollView
           ref={scrollRef}

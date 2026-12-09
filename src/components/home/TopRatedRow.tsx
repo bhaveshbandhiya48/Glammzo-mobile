@@ -12,6 +12,7 @@ import {
 import { GradientFill } from "@/components/home/GradientFill"
 import { formatKm } from "@/components/home/HomeNextBookingCard"
 import { PhotoOrFallback } from "@/components/home/PhotoFallback"
+import { OFFER_INK } from "@/components/home/SalonListRow"
 import { SectionLabel } from "@/components/home/ServiceTiles"
 import type { TopArtistsStatus } from "@/components/home/useTopArtists"
 import { Icon, type IconName } from "@/components/ui/Icon"
@@ -21,6 +22,7 @@ import { useFavorites } from "@/context/FavoritesContext"
 import { salonProfileImageUrl } from "@/data/mocks/salons"
 import type { Salon } from "@/data/types"
 import { artistCategoryLabel, type ArtistCardData } from "@/lib/artists-api"
+import { bestLiveSalonOffer, formatOfferDiscountBadge } from "@/lib/offer-badges"
 import { hasOpeningHours, salonAudienceBadge, salonTopServicesLabel } from "@/lib/home-salon-info"
 import { fontFamily } from "@/theme/tokens"
 
@@ -199,6 +201,8 @@ type CardModel = {
   showOpen: boolean
   rating: number | null
   meta: string
+  /** Salon offer line under the meta, e.g. "20% OFF". */
+  offer?: string | null
   saved: boolean
   onPress: () => void
   onToggleSave: () => void
@@ -207,10 +211,12 @@ type CardModel = {
 function SalonCard({ salon }: { salon: Salon }) {
   const router = useRouter()
   const { isFavorite, toggle } = useFavorites()
+  const bestOffer = bestLiveSalonOffer(salon.offers)
   return (
     <TopCard
       model={{
         name: salon.name,
+        offer: bestOffer ? formatOfferDiscountBadge(bestOffer) : null,
         image: salon.coverImageUrl?.trim() || salonProfileImageUrl(salon) || null,
         badge: salonAudienceBadge(salon),
         showOpen: Boolean(salon.isOpenNow && hasOpeningHours(salon)),
@@ -262,7 +268,7 @@ function TopCard({ model }: { model: CardModel }) {
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityLabel={`${model.name}, ${ratingLabel}. ${model.meta}`}
+      accessibilityLabel={`${model.name}, ${ratingLabel}. ${model.meta}${model.offer ? `. ${model.offer}` : ""}`}
       onPress={model.onPress}
       style={({ pressed }) => [styles.card, pressed && styles.pressed]}
     >
@@ -295,7 +301,7 @@ function TopCard({ model }: { model: CardModel }) {
           </View>
         ) : null}
       </View>
-      {/* Fixed-height text block so every card in the row lines up, with or without meta. */}
+      {/* Min-height text block so every card in the row lines up, with or without meta. */}
       <View style={styles.textBlock}>
         <View style={styles.nameRow}>
           <Text style={styles.name} numberOfLines={1}>
@@ -315,6 +321,14 @@ function TopCard({ model }: { model: CardModel }) {
         <Text style={styles.meta} numberOfLines={1}>
           {model.meta || " "}
         </Text>
+        {model.offer ? (
+          <View style={styles.offer}>
+            <Icon name="pricetag-outline" size={11} color={OFFER_INK} />
+            <Text style={styles.offerText} numberOfLines={1}>
+              {model.offer}
+            </Text>
+          </View>
+        ) : null}
       </View>
     </Pressable>
   )
@@ -430,7 +444,8 @@ const styles = StyleSheet.create({
     color: "#ffffff",
   },
   textBlock: {
-    height: TEXT_BLOCK_HEIGHT,
+    // Grows by one line when the salon has an offer.
+    minHeight: TEXT_BLOCK_HEIGHT,
     paddingTop: 8,
     paddingHorizontal: 2,
   },
@@ -474,6 +489,19 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 16,
     color: "#595959",
+  },
+  offer: {
+    marginTop: 3,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  offerText: {
+    flexShrink: 1,
+    fontFamily: fontFamily.semibold,
+    fontSize: 12,
+    lineHeight: 16,
+    color: OFFER_INK,
   },
   emptyPad: {
     paddingHorizontal: 20,

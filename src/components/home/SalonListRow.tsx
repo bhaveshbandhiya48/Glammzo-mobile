@@ -3,9 +3,11 @@ import { Pressable, StyleSheet, View } from "react-native"
 
 import { formatKm } from "@/components/home/HomeNextBookingCard"
 import { PhotoOrFallback } from "@/components/home/PhotoFallback"
+import { Icon } from "@/components/ui/Icon"
 import { Text } from "@/components/ui/Text"
 import { salonProfileImageUrl } from "@/data/mocks/salons"
 import type { Salon, SalonService } from "@/data/types"
+import { bestLiveSalonOffer, salonOfferCardLine } from "@/lib/offer-badges"
 import { hasOpeningHours, salonAudienceBadge } from "@/lib/home-salon-info"
 import { formatRupees } from "@/lib/service-pricing"
 import { tilesMatching } from "@/lib/service-tiles"
@@ -61,6 +63,9 @@ function categoryTags(salon: Salon, max = 2): string[] {
     .map((tile) => tile.label)
 }
 
+/** Coral ink for salon offers, the same tint as the Featured tag (7.9:1 on white). */
+export const OFFER_INK = "#8a3524"
+
 /** Vertical list row: 96px photo, name + rating, meta, price line, tags. */
 export function SalonListRow({ salon, featured }: { salon: Salon; featured?: boolean }) {
   const router = useRouter()
@@ -70,6 +75,8 @@ export function SalonListRow({ salon, featured }: { salon: Salon; featured?: boo
   const meta = [salonAudienceBadge(salon), formatKm(salon.distanceKm), openLabel].filter(Boolean).join(" · ")
   const price = salonPriceLine(salon)
   const tags = categoryTags(salon)
+  const bestOffer = bestLiveSalonOffer(salon.offers)
+  const offerLine = bestOffer ? salonOfferCardLine(bestOffer) : null
   const image = salon.coverImageUrl?.trim() || salonProfileImageUrl(salon) || null
 
   return (
@@ -80,6 +87,7 @@ export function SalonListRow({ salon, featured }: { salon: Salon; featured?: boo
         rating != null ? `rated ${rating.toFixed(1)}` : null,
         meta || null,
         price,
+        offerLine,
         featured ? "Featured" : null,
       ]
         .filter(Boolean)
@@ -110,6 +118,14 @@ export function SalonListRow({ salon, featured }: { salon: Salon; featured?: boo
           <Text style={styles.price} numberOfLines={1}>
             {price}
           </Text>
+        ) : null}
+        {offerLine ? (
+          <View style={styles.offer}>
+            <Icon name="pricetag-outline" size={12} color={OFFER_INK} />
+            <Text style={styles.offerText} numberOfLines={1}>
+              {offerLine}
+            </Text>
+          </View>
         ) : null}
         {featured || tags.length > 0 ? (
           <View style={styles.tags}>
@@ -190,6 +206,19 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     color: "#111111",
+  },
+  offer: {
+    marginTop: 4,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  offerText: {
+    flexShrink: 1,
+    fontFamily: fontFamily.semibold,
+    fontSize: 12.5,
+    lineHeight: 17,
+    color: OFFER_INK,
   },
   tags: {
     marginTop: 8,

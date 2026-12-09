@@ -441,7 +441,10 @@ export default function SalonDetailScreen() {
   const favorited = isFavorite(salon.id)
   const itemCount = cart.itemCountFor(salon.id)
   const hasCart = itemCount > 0
-  const phone = dialablePhone(salon.phone)
+  // Owner's telephone wins when set; otherwise the salon's profile mobile.
+  const telephone = dialablePhone(salon.telephone)
+  const phone = telephone ?? dialablePhone(salon.phone)
+  const phoneLabel = telephone ? (salon.telephone ?? telephone) : salon.phone
   const hours = parseSalonHours(salon.hours)
   const scheduled = hasOpeningHours(salon)
   const locationLine = [salon.area, salon.city].filter(Boolean).join(", ")
@@ -531,7 +534,7 @@ export default function SalonDetailScreen() {
           {
             key: "phone",
             icon: "call-outline" as const,
-            title: salon.phone,
+            title: phoneLabel,
             subtitle: "Call the salon",
             action: { label: "Call", onPress: call },
           },
@@ -621,7 +624,11 @@ export default function SalonDetailScreen() {
                 <AppOffersOnPage offers={glammzoOffers} onBook={() => scrollToTab("services")} />
               </View>
             ) : null}
-            <SalonOffersCarousel salonOffers={salon.offers} onPressCta={() => scrollToTab("services")} />
+            <SalonOffersCarousel
+              salonOffers={salon.offers}
+              services={salon.services}
+              onPressCta={() => scrollToTab("services")}
+            />
           </>
         ) : null}
 

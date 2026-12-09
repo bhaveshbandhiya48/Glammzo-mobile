@@ -16,7 +16,7 @@ import { BottomSheet } from "@/components/ui/BottomSheet"
 import { CodeChip } from "@/components/ui/CodeChip"
 import { type IconName } from "@/components/ui/Icon"
 import { Text } from "@/components/ui/Text"
-import type { SalonOffer } from "@/data/types"
+import type { SalonOffer, SalonService } from "@/data/types"
 import { fontFamily } from "@/theme/tokens"
 
 type DisplayOffer = {
@@ -27,6 +27,8 @@ type DisplayOffer = {
 
 type Props = {
   salonOffers: SalonOffer[]
+  /** The salon's services, to name what each offer covers (as on the website). */
+  services?: Pick<SalonService, "id" | "name">[]
   /** Left / right inset of the first and last card (the page gutter). */
   contentInset?: number
   onPressCta?: () => void
@@ -47,30 +49,60 @@ function formatExpiry(endsAt?: string | null) {
   })
 }
 
-function salonOfferCaption(offer: SalonOffer) {
-  const parts: string[] = [salonDiscountLabel(offer)]
-  if (offer.appliesTo === "all_services") {
-    parts.push("All services")
-  } else if (offer.appliesTo === "selected_services") {
-    parts.push("Selected services")
-  }
-  if (offer.minOrderRupees != null && offer.minOrderRupees > 0) {
-    parts.push(`Min ₹${offer.minOrderRupees}`)
-  }
-  const expiry = formatExpiry(offer.endsAt)
-  if (expiry) parts.push(`Till ${expiry}`)
-  return parts.join(" · ")
+function coversEverything(offer: SalonOffer) {
+  return offer.appliesTo !== "selected_services"
 }
 
-function servicesLine(offer: SalonOffer) {
-  if (offer.appliesTo === "all_services") return "All services"
-  if (offer.appliesTo === "selected_services") return "Selected services"
-  return "Salon offer"
+function eligibleServices(offer: SalonOffer, services: Pick<SalonService, "id" | "name">[]) {
+  if (coversEverything(offer)) return services
+  const ids = new Set(offer.serviceIds ?? [])
+  return services.filter((service) => ids.has(service.id))
+}
+
+/** "All services", "Haircut", "3 services · 1 package" (same wording as the website). */
+function servicesLine(offer: SalonOffer, services: Pick<SalonService, "id" | "name">[]) {
+  if (offer.appliesTo === "all_services_and_packages") return "All services and packages"
+  if (offer.appliesTo !== "selected_services") return "All services"
+  const packageCount = offer.packageIds?.length ?? 0
+  const eligible = eligibleServices(offer, services)
+  if (services.length > 0 && eligible.length === services.length && packageCount === 0) return "All services"
+  const parts: string[] = []
+  if (eligible.length === 1) parts.push(eligible[0]!.name)
+  else if (eligible.length > 1) parts.push(`${eligible.length} services`)
+  if (packageCount === 1) parts.push("1 package")
+  else if (packageCount > 1) parts.push(`${packageCount} packages`)
+  return parts.length > 0 ? parts.join(" · ") : "Selected services"
+}
+
+/** The "what it covers" fact in the details sheet, and the services it names. */
+function coverageFact(offer: SalonOffer, services: Pick<SalonService, "id" | "name">[]) {
+  if (offer.appliesTo === "all_services_and_packages") return { text: "Applied to all services and packages", names: [] }
+  const eligible = eligibleServices(offer, services)
+  if (offer.appliesTo !== "selected_services" || (services.length > 0 && eligible.length === services.length)) {
+    return { text: "Applied to all services", names: [] }
+  }
+  const packageCount = offer.packageIds?.length ?? 0
+  const parts = [
+    eligible.length > 0 ? `Applies to ${eligible.length} service${eligible.length === 1 ? "" : "s"}` : null,
+    packageCount > 0 ? `${packageCount} package${packageCount === 1 ? "" : "s"}` : null,
+  ].filter(Boolean)
+  return {
+    text: parts.join(" and ") || "Applies to selected services",
+    names: eligible.map((service) => service.name),
+  }
+}
+
+/** The salon's own terms, one line each, without list markers. */
+function termLines(terms?: string | null) {
+  return (terms ?? "")
+    .split(/\n+/)
+    .map((line) => line.trim().replace(/^[-•*]\s*/, ""))
+    .filter(Boolean)
 }
 
 const SALON_PASTEL: Pastel = pastels.peach
 
-export function SalonOffersCarousel({ salonOffers, contentInset = sp.gutter, onPressCta }: Props) {
+export function SalonOffersCarousel({ salonOffers, services = [], contentInset = sp.gutter, onPressCta }: Props) {
   const { width: windowWidth } = useWindowDimensions()
   const [index, setIndex] = useState(0)
   const [activeOfferKey, setActiveOfferKey] = useState<string | null>(null)
@@ -126,10 +158,11 @@ export function SalonOffersCarousel({ salonOffers, contentInset = sp.gutter, onP
             badge={salonDiscountLabel(item.offer)}
             title={item.offer.title}
             lines={[
-              servicesLine(item.offer),
+              servicesLine(item.offer, services),
+              item.offer.description,
               formatExpiry(item.offer.endsAt) ? `Valid till ${formatExpiry(item.offer.endsAt)}` : null,
             ]}
-            accessibilityLabel={`${salonOfferCaption(item.offer)}. ${item.offer.title}. Opens offer details`}
+            accessibilityLabel={`${salonDiscountLabel(item.offer)}, ${servicesLine(item.offer, services)}. ${item.offer.title}. Opens offer details`}
             onPress={() => setActiveOfferKey(item.key)}
             footer={item.offer.code ? <CodeChip code={item.offer.code} label="Code" /> : null}
           />
@@ -145,7 +178,7 @@ export function SalonOffersCarousel({ salonOffers, contentInset = sp.gutter, onP
         footer={
           activeOffer ? (
             <PrimaryPill
-              label="Book now"
+              label={activeOffer.offer.ctaLabel?.trim() || "Book now"}
               onPress={() => {
                 setActiveOfferKey(null)
                 onPressCta?.()
@@ -164,7 +197,7 @@ export function SalonOffersCarousel({ salonOffers, contentInset = sp.gutter, onP
             ) : null}
             {activeOffer.offer.code ? <CodeBlock code={activeOffer.offer.code} /> : null}
             <View style={styles.sheetFacts}>
-              <Fact pastel={pastels.peach} icon="cut-outline" text={servicesLine(activeOffer.offer)} />
+              <CoverageFact offer={activeOffer.offer} services={services} />
               <Fact
                 pastel={pastels.lavender}
                 icon="repeat-outline"
@@ -190,10 +223,14 @@ export function SalonOffersCarousel({ salonOffers, contentInset = sp.gutter, onP
                 />
               ) : null}
             </View>
-            {activeOffer.offer.terms ? (
+            {termLines(activeOffer.offer.terms).length > 0 ? (
               <>
                 <Text style={[ui.sectionLabel, styles.termsLabel]}>Terms</Text>
-                <Text style={styles.sheetText}>{activeOffer.offer.terms}</Text>
+                {termLines(activeOffer.offer.terms).map((line, lineIndex) => (
+                  <Text key={`${lineIndex}-${line}`} style={styles.sheetText}>
+                    • {line}
+                  </Text>
+                ))}
               </>
             ) : null}
           </View>
@@ -208,6 +245,20 @@ function CodeBlock({ code }: { code: string }) {
     <View style={styles.codeBlock}>
       <Text style={styles.codeLabel}>Promo code · tap to copy</Text>
       <CodeChip code={code} />
+    </View>
+  )
+}
+
+function CoverageFact({ offer, services }: { offer: SalonOffer; services: Pick<SalonService, "id" | "name">[] }) {
+  const { text, names } = coverageFact(offer, services)
+  return (
+    <View style={styles.coverage}>
+      <Fact pastel={pastels.peach} icon="cut-outline" text={text} />
+      {names.map((name) => (
+        <Text key={name} style={styles.coverageName}>
+          • {name}
+        </Text>
+      ))}
     </View>
   )
 }
@@ -277,5 +328,15 @@ const styles = StyleSheet.create({
   },
   termsLabel: {
     marginTop: 12,
+  },
+  coverage: {
+    gap: 4,
+  },
+  coverageName: {
+    marginLeft: 44,
+    fontFamily: fontFamily.regular,
+    fontSize: 13,
+    lineHeight: 18,
+    color: sp.secondary,
   },
 })

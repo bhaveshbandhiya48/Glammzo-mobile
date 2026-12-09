@@ -15,6 +15,8 @@ export type AppOffer = {
   bannerUrl: string | null
   /** Banner tap: "salons", "artists" or null (open the offer details). */
   tapTarget: "salons" | "artists" | null
+  /** Where it can be used. Older servers don't send it; those offers ran in the app only. */
+  runsOn: "app" | "both"
 }
 
 export type CheckoutAppOffer = AppOffer & {
@@ -65,6 +67,7 @@ function mapOffer(raw: unknown): AppOffer | null {
     endsOn: /^\d{4}-\d{2}-\d{2}$/.test(str(o.endsOn)) ? str(o.endsOn) : null,
     bannerUrl: banner.startsWith("https://") ? banner : null,
     tapTarget: tap === "salons" || tap === "artists" ? tap : null,
+    runsOn: o.runsOn === "both" ? "both" : "app",
   }
 }
 

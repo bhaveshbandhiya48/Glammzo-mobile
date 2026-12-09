@@ -56,6 +56,7 @@ type WebSalon = {
   phone?: unknown
   whatsappPhone?: unknown
   whatsapp_phone?: unknown
+  telephone?: unknown
   hours?: unknown
   services?: unknown
   packages?: unknown
@@ -200,6 +201,12 @@ function mapPackage(raw: unknown): SalonPackage | null {
   }
 }
 
+function stringIds(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((id): id is string => typeof id === "string" && id.length > 0)
+    : []
+}
+
 function mapOffer(raw: unknown): SalonOffer | null {
   if (!raw || typeof raw !== "object") return null
   const o = raw as Record<string, unknown>
@@ -222,12 +229,12 @@ function mapOffer(raw: unknown): SalonOffer | null {
         : null,
     discountType,
     discountValue: asNumber(o.discountValue),
-    appliesTo: o.appliesTo === "selected_services" ? "selected_services" : "all_services",
-    serviceIds: Array.isArray(o.serviceIds)
-      ? o.serviceIds.filter((id): id is string => typeof id === "string" && id.length > 0)
-      : Array.isArray(o.service_ids)
-        ? o.service_ids.filter((id): id is string => typeof id === "string" && id.length > 0)
-        : [],
+    appliesTo:
+      o.appliesTo === "selected_services" || o.appliesTo === "all_services_and_packages"
+        ? o.appliesTo
+        : "all_services",
+    serviceIds: stringIds(o.serviceIds ?? o.service_ids),
+    packageIds: stringIds(o.packageIds ?? o.package_ids),
     startsAt: typeof o.startsAt === "string" ? o.startsAt : null,
     endsAt: typeof o.endsAt === "string" ? o.endsAt : null,
     isActive: asBoolean(o.isActive, true),
@@ -394,6 +401,7 @@ export function mapWebSalonToMobile(raw: WebSalon): Salon | null {
       const value = asString(raw.whatsappPhone) || asString(raw.whatsapp_phone)
       return value || undefined
     })(),
+    telephone: asString(raw.telephone).trim() || undefined,
     hours: asString(raw.hours, "Hours on request"),
     services,
     packages,

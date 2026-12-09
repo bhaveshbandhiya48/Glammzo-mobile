@@ -64,7 +64,14 @@ export function AppOfferDetailsSheet({ offer, onClose, ctaLabel, onPressCta }: P
                 text={`On bills above ₹${offer.minOrderRupees.toLocaleString("en-IN")}`}
               />
             ) : null}
-            <Fact icon="phone-portrait-outline" text="Only when you book in the Glammzo app" />
+            <Fact
+              icon="phone-portrait-outline"
+              text={
+                offer.runsOn === "both"
+                  ? "Works in the Glammzo app and on glammzo.com"
+                  : "Only when you book in the Glammzo app"
+              }
+            />
             {validity ? <Fact icon="time-outline" text={validity} /> : null}
           </View>
           {offer.terms ? (

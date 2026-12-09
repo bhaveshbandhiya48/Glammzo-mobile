@@ -70,6 +70,7 @@ import {
   type AppliedOfferDiscount,
 } from "@/lib/promo-api"
 import { formatStaffMarkup, hasStaffMarkup, servicesWithStaffMarkup } from "@/lib/staff-markup"
+import { ViewAllCoupons } from "@/components/book/ViewAllCoupons"
 import { CheckoutOffers } from "@/components/app-offers/CheckoutOffers"
 import { useCheckoutAppOffers } from "@/components/app-offers/useCheckoutAppOffers"
 import { getSalonByIdLive } from "@/lib/salons-api"
@@ -552,8 +553,9 @@ export default function BookingScreen() {
   // Pro salons asking for an advance: part of the bill is paid in the app to confirm.
   const advanceDue = computeSalonAdvance(advanceConfig, total)
 
-  async function applyPromo() {
-    const code = promoInput.trim().toUpperCase()
+  /** Applies the typed code, or one picked from "View all coupons". */
+  async function applyPromo(picked?: string) {
+    const code = (picked ?? promoInput).trim().toUpperCase()
     if (!code) {
       setPromoError("Enter a promo code")
       return
@@ -1331,6 +1333,27 @@ export default function BookingScreen() {
                 {promoError && appliedPromoCode ? (
                   <Text style={styles.error}>{promoError}</Text>
                 ) : null}
+                <ViewAllCoupons
+                  partnerLabel="Salon offer"
+                  appliedCode={appliedPromoCode}
+                  onApply={(code) => {
+                    setPromoInput(code)
+                    void applyPromo(code)
+                  }}
+                  request={
+                    salon && serviceIdsForAvailability.length > 0
+                      ? {
+                          scope: "salon",
+                          salonId: salon.id,
+                          serviceIds: serviceIdsForAvailability,
+                          packageId: selectedPackage?.id ?? null,
+                          serviceQuantities: salonCart?.quantities,
+                          servicePriceOptionIds: appOffersServicePriceOptionIds,
+                          staffId: promoStaffId,
+                        }
+                      : null
+                  }
+                />
                 <Hairline />
                 <ToggleRow
                   pastel={pastels.teal}

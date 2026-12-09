@@ -71,6 +71,7 @@ import {
   validateArtistPromoCode,
   type AppliedOfferDiscount,
 } from "@/lib/promo-api"
+import { ViewAllCoupons } from "@/components/book/ViewAllCoupons"
 import { CheckoutOffers } from "@/components/app-offers/CheckoutOffers"
 import { useCheckoutAppOffers } from "@/components/app-offers/useCheckoutAppOffers"
 import { formatRupees } from "@/lib/service-pricing"
@@ -606,8 +607,9 @@ export default function ArtistBookScreen() {
     : Math.min(quote?.advance ?? 0, payableTotal)
   const appliedPromoCode = appliedDiscount?.code ?? null
 
-  async function applyPromo() {
-    const code = promoInput.trim().toUpperCase()
+  /** Applies the typed code, or one picked from "View all coupons". */
+  async function applyPromo(picked?: string) {
+    const code = (picked ?? promoInput).trim().toUpperCase()
     if (!code) {
       setPromoError("Enter a promo code")
       return
@@ -1249,6 +1251,19 @@ export default function ArtistBookScreen() {
                     ) : (
                       <Text style={styles.muted}>Artist codes and Glammzo offer codes work here.</Text>
                     )}
+                    <ViewAllCoupons
+                      partnerLabel="Artist offer"
+                      appliedCode={appliedPromoCode}
+                      onApply={(code) => {
+                        setPromoInput(code)
+                        void applyPromo(code)
+                      }}
+                      request={
+                        artist && selectedIds.length > 0 && quoteTotal > 0
+                          ? { scope: "artist", artistSlug: artist.slug, serviceIds: selectedIds, subtotal: quoteTotal }
+                          : null
+                      }
+                    />
                     <Hairline />
                   </>
                 )}

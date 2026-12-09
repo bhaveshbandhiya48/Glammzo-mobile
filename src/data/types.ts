@@ -51,8 +51,10 @@ export type SalonOffer = {
   description?: string | null
   discountType: "percent" | "fixed"
   discountValue: number
-  appliesTo?: "all_services" | "selected_services"
+  appliesTo?: "all_services_and_packages" | "all_services" | "selected_services"
   serviceIds?: string[]
+  /** Packages a selected_services offer also covers. */
+  packageIds?: string[]
   startsAt?: string | null
   endsAt?: string | null
   isActive: boolean
@@ -117,6 +119,8 @@ export type Salon = {
   address: string
   phone: string
   whatsappPhone?: string
+  /** Optional landline / front-desk number from CRM. */
+  telephone?: string
   hours: string
   services: SalonService[]
   packages: SalonPackage[]

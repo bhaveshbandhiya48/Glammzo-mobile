@@ -4,6 +4,7 @@
  *   https://glammzo.com/a/<slug>/book?services=…     → /artist/book/<slug>?serviceIds=…
  *   https://glammzo.com/a/<slug>?book=1&services=…   → /artist/book/<slug>?serviceIds=…
  *   https://glammzo.com/salons/<id>                  → /salon/<id>
+ *   https://glammzo.com/q/<CODE>                     → /q/<CODE> (QR standee; the screen looks up its salon)
  *   https://glammzo.com/book/<salonId>?services=…    → /book/<salonId>?serviceIds=…
  *     (also `serviceId`; `package` → `packageId`; promo, qty, opts kept; `error` dropped)
  *   https://glammzo.com/book/confirmation?id=…       → /book/confirmation?bookingId=…
@@ -28,6 +29,7 @@ export function websiteLinkPath(incoming: string): string | null {
   const segment = encodeURIComponent(decodeURIComponent(parts[1]))
 
   if (parts[0] === "salons") return `/salon/${segment}${url.search}`
+  if (parts[0] === "q") return `/q/${segment}`
   if (parts[0] === "book") return salonBookingPath(parts[1], url.searchParams)
   if (parts[0] !== "a") return null
 

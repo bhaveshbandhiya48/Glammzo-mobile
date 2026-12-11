@@ -81,6 +81,7 @@ function RootNavigator() {
       >
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="salon/[id]" options={{ headerShown: false }} />
+        <Stack.Screen name="q/[code]" options={{ headerShown: false }} />
         <Stack.Screen name="book/[salonId]" options={{ title: "Booking" }} />
         <Stack.Screen
           name="book/confirmation"

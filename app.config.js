@@ -23,7 +23,7 @@ const googleServicesFile = fs.existsSync(googleServicesPath)
 const config = {
   name: "Glammzo",
   slug: "glammzo-mobile",
-  version: "1.0.2",
+  version: "1.0.3",
   orientation: "portrait",
   icon: "./assets/icon.png",
   scheme: "glammzo",
@@ -65,7 +65,7 @@ const config = {
       monochromeImage: "./assets/android-icon-monochrome.png",
     },
     package: "com.glammzo.mobile",
-    // https://(www.)glammzo.com/a/<artist>, /salons/<id> and /book/<salonId> open this app when it is installed.
+    // https://(www.)glammzo.com/a/<artist>, /salons/<id>, /book/<salonId> and /q/<standee code> open this app when it is installed.
     // pathPrefix includes the slash so /about, /api and /book-demo stay in the browser.
     intentFilters: [
       {
@@ -86,6 +86,11 @@ const config = {
           {
             scheme: "https",
             host: "glammzo.com",
+            pathPrefix: "/q/",
+          },
+          {
+            scheme: "https",
+            host: "glammzo.com",
             pathPrefix: "/book/",
           },
           {
@@ -97,6 +102,11 @@ const config = {
             scheme: "https",
             host: "www.glammzo.com",
             pathPrefix: "/salons/",
+          },
+          {
+            scheme: "https",
+            host: "www.glammzo.com",
+            pathPrefix: "/q/",
           },
           {
             scheme: "https",
